@@ -98,6 +98,21 @@ node --test tests/host.test.cjs tests/interaction.test.cjs tests/scrolling.test.
 连接实际客户端，验证无完整索引启动、中英字幕、双向联动、独立记忆、多语言试听和导出、
 切卡取消。设置 `PENGPENG_RENDERER=qt` 可验证兼容引擎；结果写入 `.cache/qa-14`。
 运行 pytest 覆盖注释表头、带换行字幕、异常文件隔离、初始化失败状态与偏好重启。
-本次工作仅打包供检查，不提交 Git、不推送、不发布 Release。
 
 行内语言对应规则回归：`node --test tests/voice_locales.test.cjs`，覆盖随机分支、触发条件、缺失与歧义对应。
+
+## 0.15 画廊与音量验收
+
+先运行 `.venv/Scripts/python.exe -X utf8 tools/verify_gallery15.py` 建立独立画廊 QA 索引，
+再运行 `.venv/Scripts/python.exe -X utf8 tools/gui_gallery15.py`，并设置
+`PENGPENG_RENDERER=qt` 重复验证兼容引擎。覆盖高清图加载、缩放、平移、旋转、
+RGB 切换、原尺寸 PNG 导出、来源报告、筛选记忆、语言排序和音量偏移保存。
+运行 pytest 与全部 `node --test tests/*.test.cjs`；构建前实际加载两种内置语音模型。
+便携包附带 GALLERY.md 与 0.15 更新说明。正式 ZIP 与 SHA-256 校验文件写入 dist，并上传至 GitHub Release；构建产物不提交 Git。
+
+本机验证记录（2026-09-27）：206 项 Python 回归、19 项 JavaScript 回归通过；
+原生 WebView2 与 Qt 兼容引擎均完成真实鼠标拖动、缩放、任意旋转、125% 布局、
+RGB 切换、PNG 导出、语言排序与配套语音试听。实际客户端 6961 个资源包中收录
+4330 张符合门槛的纹理（包含技术纹理，数量不等于完整插画数量）；原图解码尺寸
+与索引一致，导出字节与完整 PNG 缓存一致。中英文内置识别模型真实加载通过。
+此记录是当前开发机验证，不代表全新 Windows 虚拟机验收。

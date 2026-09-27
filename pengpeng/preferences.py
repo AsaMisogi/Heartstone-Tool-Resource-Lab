@@ -6,7 +6,7 @@ def validate_views(value):
     if not isinstance(value, dict):
         raise ValueError('页面筛选必须为对象')
     result = {}
-    for view in ('cards', 'heroes', 'battlegrounds', 'audio', 'effects'):
+    for view in ('cards', 'heroes', 'battlegrounds', 'audio', 'effects', 'gallery'):
         item = value.get(view)
         if not isinstance(item, dict):
             continue
@@ -20,7 +20,7 @@ def validate_views(value):
             'favorites': item.get('favorites') is True,
             'filters': {k: str(v)[:100] for k, v in filters.items()
                         if k in {'set', 'format', 'class', 'rarity', 'cost', 'type',
-                                 'hero_group', 'collectible', 'battlegrounds', 'race', 'keyword', 'tier', 'bg_pool', 'new'} and isinstance(v, (str, int))}
+                                 'hero_group', 'collectible', 'battlegrounds', 'race', 'keyword', 'tier', 'bg_pool', 'new', 'orientation', 'resolution', 'gallery_sort'} and isinstance(v, (str, int))}
                         if isinstance(filters, dict) else {},
             'order': {'sort': order.get('sort') if isinstance(order, dict) and order.get('sort') in
                       ('default', 'name', 'id', 'release') else 'default',

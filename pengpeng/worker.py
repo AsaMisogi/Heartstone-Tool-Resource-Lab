@@ -67,7 +67,7 @@ def worker_main(inbox, outbox, workspace):
     queued = deque()
     update_job = None
     transcript_job = None
-    allowed = {'card_render', 'initialize', 'game_status', 'status', 'list_cards', 'card', 'thumbnail', 'portrait', 'list_assets',
+    allowed = {'list_gallery', 'gallery_image', 'card_render', 'initialize', 'game_status', 'status', 'list_cards', 'card', 'thumbnail', 'portrait', 'list_assets',
                'audio', 'playback_audio', 'related_audio', 'card_audio', 'general_audio', 'effect', 'favorite', 'export', 'diagnostics', 'save_settings'}
     scan = None
     scan_scope = 'all'

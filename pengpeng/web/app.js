@@ -62,7 +62,7 @@ let currentAudio = null,
   fx = null;
 // 查询条件按页面分开保存在工作区设置中。每次变更立即入队，关闭窗口时无需依赖防抖计时器。
 function rememberView() {
-  if (!state.preferencesReady || !["cards", "heroes", "battlegrounds", "audio", "effects"].includes(state.view)) return;
+  if (!state.preferencesReady || !["cards", "heroes", "battlegrounds", "audio", "effects", "gallery"].includes(state.view)) return;
   const snapshot = {query: $("#search").value.trim(), locale: state.locale,
     category: state.category, subgroup: state.subgroup, favorites: state.favorites, filters: {...state.filters},
     display: {...state.catalogDisplay},
@@ -77,7 +77,7 @@ function restoreView() {
     size: Math.min(280, Math.max(140, Number(saved.display?.size) || 180))};
   state.query = saved.query || "";
   state.locale = saved.locale || state.status?.settings.locale || "zhcn";
-  state.category = saved.category || "";
+  state.category = saved.category ?? (state.view === "gallery" ? "绘画精选" : "");
   state.subgroup = saved.subgroup || "";
   // 旧分类已拆成大类与场景，迁移筛选记忆，避免升级后卡在不存在的分类。
   if (state.view === 'audio' && ['音乐 / 登场曲', '环境 / 棋盘', '界面 / 交互', '战斗 / 法术', '其他音效'].includes(state.category)) {
@@ -199,7 +199,7 @@ function api(method, params = {}, background = false) {
     const id = ++serial;
     pending.set(id, { resolve, reject, method, started: performance.now() });
     const scope = ['card','portrait','card_render','card_audio','invalidate_detail'].includes(method) ? 'detail' :
-      ['list_cards','list_assets'].includes(method) ? 'catalog' : '';
+      ['list_cards','list_assets','list_gallery'].includes(method) ? 'catalog' : '';
     host.request(JSON.stringify({ id, method, params, scope: background ? "voice-background" : scope, background }));
     updateActivity();
   });
@@ -284,7 +284,7 @@ function receive(encoded) {
           : data.scope === "all" ? "完整资源索引已完成，可以检索、试听和导出全部已索引资源。"
           : "当前页面索引已完成，可以试听和导出本页资源；本次仅建立页面所需索引。"),
     );
-    if (["audio", "effects"].includes(state.view)) refresh();
+    if (["audio", "effects", "gallery"].includes(state.view)) refresh();
   } else if (data.event === "detail_progress") {
     if (state.card?.id === data.cardid && state.tab === "voices") {
       const loading = document.querySelector("#detail-body .empty");
@@ -425,6 +425,7 @@ $('#relation-dialog').addEventListener('close', () => {
 });
 
 const views = {
+  gallery: ["画廊", "THE ART GALLERY", "画框之外，还有整个世界。", "探索本地高清绘画、场景与活动插画，按原始尺寸欣赏与导出。"],
   battlegrounds: ["战棋图鉴", "BATTLEGROUNDS", "走进酒馆，认识每一位伙伴。", "按酒馆等级、种族和词条浏览本地战棋随从，查看普通与金色版本。"],
   cards: [
     "卡牌图鉴",
@@ -464,6 +465,7 @@ const views = {
   ],
 };
 function renderView() {
+  Gallery.filters();
   const v = views[state.view];
   $("#crumb").textContent = v[0];
   $("#eyebrow").textContent = v[1];
@@ -478,7 +480,7 @@ function renderView() {
   $("#settings-page").hidden = state.view !== "settings";
   $("#exports-page").hidden = state.view !== "exports";
   // 设置与导出页优先展示操作内容，不让资源统计占用小窗口的第一屏。
-  $("#stats").hidden = ["settings", "exports"].includes(state.view);
+  $("#stats").hidden = ["settings", "exports", "gallery"].includes(state.view);
   $("#scan-button").hidden = ["settings", "exports"].includes(state.view);
   $("#category").hidden = state.view !== "audio";
   $("#audio-subgroup").hidden = state.view !== "audio";
@@ -487,13 +489,15 @@ function renderView() {
   $("#favorites").hidden = state.view === "effects";
   $("#search").placeholder = ["cards", "heroes", "battlegrounds"].includes(state.view)
     ? (state.view === "heroes" ? "搜索英雄、皮肤名称、文本或 ID…" : "搜索卡牌名称、文本或 ID…")
-    : "搜索资源名称、资源包或 GUID…";
+    : state.view === "gallery" ? "搜索图像名称、中文用途、主题或资源包…" : "搜索资源名称、资源包或 GUID…";
   $("#view-hint").textContent =
     state.view === "audio"
       ? "中文及通用音效 · WAV 导出"
       : state.view === "effects"
         ? "资源预制体 · 实验性预览"
-        : "原始纹理 · 中文优先";
+        : state.view === "gallery" ? "完整画幅 · 原尺寸 PNG 导出" : "原始纹理 · 中文优先";
+  $("#scan-button").textContent = state.view === "gallery" ? "↻ 建立 / 继续画廊索引" : "↻ 建立完整资源索引";
+  $("#only-new").closest("label").hidden = state.view === "gallery";
   $("#only-new").checked = state.filters.new === "1";
   renderFilters();
   renderOrder();
@@ -506,6 +510,7 @@ async function changeView(view) {
   clearTimeout(state.searchTimer);
   rememberView();
   state.composing = false;
+  Gallery.leave();
   state.view = view;
   state.offset = 0;
   state.selected.clear();
@@ -525,7 +530,7 @@ async function refresh(append = false, preservePosition = false) {
   rememberView();
   const generation = append ? state.generation : ++state.generation;
   const cards = ["cards", "heroes", "battlegrounds"].includes(state.view);
-  if (!cards && !["audio", "effects"].includes(state.view)) return;
+  if (!cards && !["audio", "effects", "gallery"].includes(state.view)) return;
   // 保留旧列表及其高度，异步查询不会把浏览器滚动位置夹回页顶。
   const results = $("#results");
   const oldHeight = results.getBoundingClientRect().height;
@@ -555,6 +560,11 @@ async function refresh(append = false, preservePosition = false) {
   $("#result-count").textContent = `${fmt(data.total)} 项资源${state.query ? " · 搜索结果" : ""}${data.dated_total != null ? ` · ${fmt(data.dated_total)} 项有日期参考` : ""}`;
   $("#results").className = cards ? "card-grid" : "asset-list";
   applyCatalogDisplay();
+  if (state.view === "gallery") {
+    Gallery.render(data, append, generation);
+    SelectUI.refresh();
+    return;
+  }
   if (!data.items.length) {
     if (append) return;
     $("#results").innerHTML =
@@ -698,6 +708,11 @@ function drainThumbnails() {
 }
 
 function fetchPage(cards) {
+  if (state.view === 'gallery') return api('list_gallery', {
+    query: state.query, category: state.category, locale: state.locale, favorites: state.favorites,
+    orientation: state.filters.orientation || '', resolution: Number(state.filters.resolution || 1024),
+    sort: state.filters.gallery_sort || 'art', offset: state.offset, limit: state.limit
+  });
   return api(
     cards ? "list_cards" : "list_assets",
     cards
@@ -949,7 +964,7 @@ async function cardTab(tab) {
     state.transcriptSources = [];
     state.otherVoices = [];
     // 主语言先完成并显示，再串行补充已安装语言。
-    body.innerHTML = `<div class="voice-toolbar"><label>资源语言<select id="voice-locale" aria-label="语音语言">${state.status.locales.map(l => `<option value="${l.code}" ${l.code === state.voiceLocale ? "selected" : ""}>${esc(l.name)}${l.audioInstalled ? "" : " · 未安装"}</option>`).join("")}</select></label><label class="other-language-toggle"><input id="other-voice-locales" type="checkbox" ${state.status.settings.show_other_voice_locales ? "checked" : ""}>显示其他已安装语言</label><label class="pair-label"><input id="paired-audio" type="checkbox" ${state.pairedAudio ? "checked" : ""}>配套音效 / 音乐</label><label class="pair-label" title="已知时间按时播放；未知时间随语音叠加播放；下次播放生效"><input id="general-audio" type="checkbox" ${state.generalAudio ? "checked" : ""}>通用音效</label></div><div id="voice-warning" class="warning" hidden></div><div class="detail-tabs voice-tabs"><button data-voice-kind="voice">角色语音</button><button data-voice-kind="sound">音效与音乐</button></div><input id="voice-search" type="search" placeholder="筛选台词、事件或音频名…" aria-label="筛选语音"><div id="voice-list" class="empty"><span class="spinner"></span>正在解析声音引用…</div><p id="other-voice-status" class="note" role="status"></p>`;
+    body.innerHTML = `<div class="voice-toolbar"><label>资源语言<select id="voice-locale" aria-label="语音语言">${[...state.status.locales].sort((a,b) => Number(b.audioInstalled)-Number(a.audioInstalled)).map(l => `<option value="${l.code}" ${l.code === state.voiceLocale ? "selected" : ""}>${esc(l.name)}${l.audioInstalled ? "" : " · 未安装"}</option>`).join("")}</select></label><label class="other-language-toggle"><input id="other-voice-locales" type="checkbox" ${state.status.settings.show_other_voice_locales ? "checked" : ""}>显示其他已安装语言</label><label class="pair-label"><input id="paired-audio" type="checkbox" ${state.pairedAudio ? "checked" : ""}>配套音效 / 音乐</label><label class="pair-label" title="已知时间按时播放；未知时间随语音叠加播放；下次播放生效"><input id="general-audio" type="checkbox" ${state.generalAudio ? "checked" : ""}>通用音效</label></div><div id="voice-warning" class="warning" hidden></div><div class="detail-tabs voice-tabs"><button data-voice-kind="voice">角色语音</button><button data-voice-kind="sound">音效与音乐</button></div><input id="voice-search" type="search" placeholder="筛选台词、事件或音频名…" aria-label="筛选语音"><div id="voice-list" class="empty"><span class="spinner"></span>正在解析声音引用…</div><p id="other-voice-status" class="note" role="status"></p>`;
     SelectUI.refresh();
     $('.other-language-toggle').insertAdjacentHTML('afterend', `<button id="toggle-other-voices" class="subtle" ${state.status.settings.show_other_voice_locales ? '' : 'hidden'} aria-expanded="${state.otherVoicesExpanded}">${state.otherVoicesExpanded ? '折叠其他语言' : '展开其他语言'}</button>`);
     $('#toggle-other-voices').onclick = () => {
@@ -988,6 +1003,22 @@ async function cardTab(tab) {
       finally { checkbox.disabled = false; }
     });
     $(".voice-toolbar").insertAdjacentHTML("beforeend", `<button id="export-voices" class="subtle" title="导出当前资源语言的全部角色语音" disabled>↓ 导出全部语音</button><details id="voice-options" open><summary>试听与导出选项</summary><div><label class="pair-label" title="合并为一个 WAV，保留配音尾声（最长 15 秒）"><input id="mix-voice-export" type="checkbox" ${state.mixVoiceExport ? "checked" : ""}>导出时合并音效</label></div></details>`);
+    // 数值保存成功才用于后续请求；试听与合并导出都读取后端的同一设置。
+    $('#voice-options > div').insertAdjacentHTML('beforeend', '<div class="gain-settings"></div>');
+    for (const [key, label] of [['paired_gain_db', '配套音效 / 音乐'], ['general_gain_db', '通用音效']]) {
+      $('#voice-options .gain-settings').insertAdjacentHTML('beforeend', `<label class="gain-setting"><span>${label}偏移</span><span class="gain-control"><input data-gain="${key}" type="number" min="-30" max="12" step="0.5" value="${Number(state.status.settings[key] ?? -2)}" aria-label="${label}音量偏移"><span>dB</span></span></label>`);
+      const input = document.querySelector(`[data-gain="${key}"]`);
+      input.onchange = guarded(async () => {
+        const previous = state.status.settings[key] ?? -2;
+        if (!input.value.trim() || !input.checkValidity()) { input.value = previous; throw Error('偏移范围为 -30 至 +12 dB'); }
+        input.disabled = true;
+        ++playGeneration; state.preparingAudio = null; syncPlaybackButton();
+        try { await api('save_settings', {[key]: Number(input.value)}); state.status.settings[key] = Number(input.value); }
+        catch (error) { input.value = previous; throw error; }
+        finally { input.disabled = false; }
+      });
+    }
+    $('#voice-options > div').insertAdjacentHTML('beforeend', '<p class="note">默认 -2 dB；负值降低、正值提高。下次试听及合并导出生效，单独导出保留原音量。峰值超限时整段同比例衰减，避免削波。</p>');
     document.querySelectorAll('.voice-toolbar > .pair-label').forEach(label => $("#voice-options > div").prepend(label));
     $("#export-voices").onclick = guarded(() => exportFiles({assetids: [...new Set(state.voiceItems.filter(x => x.kind === "voice").map(x => x.id))], context_cardid: c.id, locale: state.voiceLocale, ...voiceExportOptions()}));
     for (const [selector, key, setting] of [["#mix-voice-export", "mixVoiceExport", "mix_voice_export"], ["#paired-audio", "pairedAudio", "paired_audio"], ["#general-audio", "generalAudio", "general_audio"]]) {
@@ -1196,9 +1227,14 @@ function errorBox(errors) {
     : "";
 }
 
+function audioOptionsSignature() {
+  return JSON.stringify([state.card?.id, state.pairedAudio, state.generalAudio,
+    state.status?.settings.paired_gain_db, state.status?.settings.general_gain_db]);
+}
 async function playAsset(assetid, replay = false, resourceLocale = null) {
+  const mixSignature = audioOptionsSignature();
   // 同一资源再次点击直接暂停/继续，避免重新解码和从头播放。
-  if (!replay && !state.preparingAudio && currentAudio?.assetid === assetid && (!resourceLocale || currentAudio.locale === resourceLocale) && !audio.ended) {
+  if (!replay && !state.preparingAudio && currentAudio?.assetid === assetid && currentAudio.mixSignature === mixSignature && (!resourceLocale || currentAudio.locale === resourceLocale) && !audio.ended) {
     $("#play-pause").click();
     return;
   }
@@ -1224,7 +1260,7 @@ async function playAsset(assetid, replay = false, resourceLocale = null) {
         paired_audio:state.pairedAudio, general_audio:state.generalAudio})
     : await decodedAudio(assetid, voiceLocale);
   if (generation !== playGeneration) return;
-  currentAudio = { assetid, samples: data.samples, index: 0, context_cardid: contextCardid, locale: voiceLocale };
+  currentAudio = { assetid, mixSignature, samples: data.samples, index: 0, context_cardid: contextCardid, locale: voiceLocale };
   playSample(data.samples[0]);
   if (data.timeline?.errors?.length) toast('部分配套未能读取：' + data.timeline.errors.join('；'));
   // 播放与导出使用相同的样本偏移，时间轴包含配套音轨尾声。
@@ -1721,7 +1757,7 @@ async function startScan(scope = 'all') {
   $("#scan-button").disabled = true;
   $("#jobbar").hidden = false;
 }
-$("#scan-button").onclick = guarded(() => startScan());
+$("#scan-button").onclick = guarded(() => startScan(state.view === "gallery" ? "gallery" : "all"));
 $("#cancel-scan").onclick = guarded(() => api("cancel_scan"));
 async function dismissIndexGuide(start) {
   if (start) await startScan();

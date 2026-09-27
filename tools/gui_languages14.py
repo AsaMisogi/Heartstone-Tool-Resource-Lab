@@ -12,6 +12,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pengpeng.app import Window, own_process_tree
 from pengpeng.service import Service
+from pengpeng import __version__
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
@@ -19,7 +20,7 @@ from PySide6.QtWidgets import QApplication
 STEPS = [
     ('fresh-connect', """async()=>{
       if(state.status.string_warnings.length)throw Error(JSON.stringify(state.status.string_warnings));
-      if(!document.querySelector('#app-version').textContent.includes('0.14.0'))throw Error('版本缺失');
+      if(!document.querySelector('#app-version').textContent.includes('__EXPECTED_VERSION__'))throw Error('版本缺失');
       document.querySelector('#locale').value='enus';
       await document.querySelector('#locale').onchange();
       await showCard('HERO_01'); await cardTab('voices');
@@ -88,6 +89,9 @@ STEPS = [
       return {card:state.card.id,locale:state.voiceLocale};
     }"""),
 ]
+
+
+STEPS = [(name, script.replace('__EXPECTED_VERSION__', __version__)) for name, script in STEPS]
 
 
 if __name__ == '__main__':

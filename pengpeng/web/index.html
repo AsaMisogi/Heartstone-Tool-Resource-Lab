@@ -15,6 +15,7 @@
     <script src="scrolling.js" defer></script>
     <script src="interaction.js" defer></script>
     <script src="detail.js" defer></script>
+    <script src="gallery.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -35,6 +36,7 @@
         <button class="nav" data-view="audio">
           <span>≋</span>声音资料库 <small>03</small>
         </button>
+        <button class="nav" data-view="gallery"><span>▧</span>画廊 <small>ART</small></button>
         <button class="nav" data-view="effects">
           <span>✧</span>特效实验室 <small>04</small>
         </button>
@@ -108,6 +110,7 @@
         </div>
         <label class="only-new"><input id="only-new" type="checkbox"> 仅看本次更新 <span class="new-badge inline">NEW</span></label>
         <div id="audio-library-note" class="note" hidden></div>
+          <section id="gallery-filters" hidden aria-label="画廊筛选"></section>
           <div id="card-filters" class="filter-panel"></div>
         <div id="catalog-display" class="catalog-display" role="group" aria-label="图鉴显示方式">
           <div class="layout-switch" role="group" aria-label="视图切换">

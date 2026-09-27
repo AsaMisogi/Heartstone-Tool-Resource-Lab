@@ -78,6 +78,9 @@ const WheelScroll = (() => {
     install();
     const hit = document.elementFromPoint(event.x, event.y);
     if (!hit || document.hidden) return;
+    // 图像画布消费缩放输入；Qt 宿主转发与原生滚动共用命中判断。
+    const canvas = hit.closest?.('[data-wheel-canvas]');
+    if (canvas) { stop(); canvas.dispatchEvent(new CustomEvent('canvas-wheel', {detail:event})); return; }
     const immediate = reduced || mode === 'instant' || event.precise;
     if (immediate) stop();
     const now = performance.now();

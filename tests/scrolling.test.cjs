@@ -70,3 +70,19 @@ test('原生平滑模式没有阻塞 wheel 监听器，即时/减少动画按需
   api.setReduced(true);assert.equal(listeners.has('wheel'),true);
   api.setReduced(false);assert.equal(listeners.has('wheel'),false);
 });
+
+test('画廊画布消费 Qt 转发滚轮，背景列表保持原位置',()=>{
+  let received;
+  const canvas={dispatchEvent:event=>{received=event;}};
+  const root={scrollTop:37};
+  const api=runInNewContext(source+';WheelScroll;',{
+    CustomEvent:class {constructor(type,options){this.type=type;this.detail=options.detail;}},
+    cancelAnimationFrame:()=>{},window:{addEventListener:()=>{}},
+    document:{hidden:false,scrollingElement:root,elementFromPoint:()=>({closest:()=>canvas}),
+      addEventListener:()=>{},documentElement:{classList:{remove:()=>{}}}}
+  });
+  const payload={x:200,y:300,dy:100,dx:0,pageY:false};
+  api.input(payload);
+  assert.equal(received.type,'canvas-wheel');assert.equal(received.detail,payload);
+  assert.equal(root.scrollTop,37);
+});

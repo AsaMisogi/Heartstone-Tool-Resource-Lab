@@ -68,7 +68,7 @@ class Service:
         self.settings = {'game_path': '', 'locale': 'zhcn', 'voice_locale': 'zhcn', 'sync_voice_locale': True, 'show_other_voice_locales': False, 'paired_audio': False, 'general_audio': False, 'scroll_mode': 'smooth', 'infinite_scroll': False, 'page_size': 24, 'online_transcripts': True, 'transcript_sources': [dict(s) for s in DEFAULT_SOURCES],
                          'speech_config': dict(DEFAULT_CONFIG), 'speech_api_key': '',
                          'speech_recognition': True, 'source_defaults_version': 0, 'index_guide_seen': False,
-                         'mix_voice_export': False, 'view_state': {}, 'ui_scale': 1.0, 'font_scale': 1.0,
+                         'paired_gain_db': -2.0, 'general_gain_db': -2.0, 'mix_voice_export': False, 'view_state': {}, 'ui_scale': 1.0, 'font_scale': 1.0,
                          'auto_check_updates': True, 'voice_page_size': 24, 'detail_width': 610,
                          'catalog_density_version': 0, 'export_path': str(self.workspace / 'exports')}
         if self.settings_path.exists():
@@ -76,6 +76,12 @@ class Service:
                 self.settings.update(json.loads(self.settings_path.read_text('utf-8')))
             except (ValueError, OSError) as exc:
                 log.warning('设置文件无法读取，使用默认设置：%s', exc)
+        from .audio_mix import validate_gain
+        for key in ('paired_gain_db', 'general_gain_db'):
+            try:
+                self.settings[key] = validate_gain(self.settings[key])
+            except ValueError:
+                self.settings[key] = -2.0
         self.settings['transcript_sources'] = migrate_sources(self.settings['transcript_sources'])
         if self.settings['catalog_density_version'] < 1:
             for view in ('cards', 'heroes'):
@@ -101,6 +107,10 @@ class Service:
         self.voice_cache_stamp = {}
 
     def save_settings(self, **values):
+        from .audio_mix import validate_gain
+        for key in ("paired_gain_db", "general_gain_db"):
+            if key in values:
+                values[key] = validate_gain(values[key])
         for key in ('locale', 'voice_locale'):
             if key in values and values[key] not in LOCALES:
                 raise ValueError('请选择支持的语言')
@@ -607,6 +617,10 @@ class Service:
 
     def scan(self, scope='all'):
         """生成器每次仅扫描一个包；进程调度器在包间处理搜索和预览请求。"""
+        if scope == 'gallery':
+            from .gallery import scan_gallery
+            yield from scan_gallery(self)
+            return
         files = list(self.reader.source_paths().items())
         failed = 0
         if scope == 'music':
@@ -712,6 +726,14 @@ class Service:
         return {'total': total, 'items': [{**dict(r), 'is_new':r['id'] in new_ids} for r in rows], 'categories': categories,
                 'subgroups': groups, 'music_indexed': bool(self.store.get_meta('last_music_scan')),
                 'index_complete': bool(self.store.get_meta('last_scan'))}
+
+    def list_gallery(self, **params):
+        from .gallery import list_gallery
+        return list_gallery(self, **params)
+
+    def gallery_image(self, identity, thumbnail=False, rgb=False):
+        from .gallery import gallery_image
+        return gallery_image(self, identity, thumbnail, rgb)
 
     def asset_object(self, assetid):
         row = self.store.db.execute('SELECT * FROM assets WHERE id=?', (assetid,)).fetchone()
@@ -1025,6 +1047,7 @@ class Service:
             return {'main_delay': 0, 'tracks': [], 'skipped': [], 'errors': []}
         candidates = {x['id']: x for x in items if paired_audio and selected.get('group')
             and x.get('group') == selected['group'] and x.get('kind') == 'sound' and x.get('paired', True)}
+        paired_ids = set(candidates)
         errors = []
         if general_audio:
             shared = self.general_audio(cardid, assetid, locale)
@@ -1043,7 +1066,7 @@ class Service:
             if identity == assetid:
                 continue
             clock = item.get('timing') or {}
-            record = {'id': identity, 'name': item['name'], 'timing': clock, 'reason': describe_timing(item)}
+            record = {'id': identity, 'gain_db': self.settings['paired_gain_db' if identity in paired_ids else 'general_gain_db'], 'name': item['name'], 'timing': clock, 'reason': describe_timing(item)}
             if clock.get('resolved') and (clock.get('anchor') == 'card_event'
                     or main_clock.get('resolved') and clock.get('anchor') == main_clock.get('anchor')):
                 record['delay'] = clock['seconds']
@@ -1064,7 +1087,7 @@ class Service:
         companions = []
         for track in plan['tracks']:
             try:
-                companions.extend({'path': sample['path'], 'delay': track['delay']}
+                companions.extend({'path': sample['path'], 'delay': track['delay'], 'gain_db': track['gain_db']}
                     for sample in self.audio(assetid=track['id'], locale=locale)['samples'])
             except Exception as exc:
                 plan['errors'].append(track['name'] + '：' + str(exc))
@@ -1143,7 +1166,11 @@ class Service:
                 self.store.db.execute('DELETE FROM favorites WHERE kind=? AND id=?', (kind, identity))
         return {'enabled': enabled}
 
-    def export(self, assetids=None, reference='', cardid='', locale='zhcn', image_path='', media_paths=None, context_cardid='', label='', mix_voice=False, paired_audio=False, general_audio=False):
+    def export(self, assetids=None, reference='', cardid='', locale='zhcn', image_path='', media_paths=None, context_cardid='', label='', mix_voice=False, paired_audio=False, general_audio=False, gallery_id='', gallery_rgb=False):
+        gallery = self.gallery_image(gallery_id, rgb=gallery_rgb) if gallery_id else None
+        if gallery:
+            image_path, locale = gallery['path'], gallery['locale']
+            label = gallery['name'] + ('_RGB' if gallery['rgb'] else '_RGBA')
         target = Path(self.settings['export_path']).resolve()
         # 设置中错误地选到安装目录时，不允许导出污染源资源。
         if target == self.root or self.root in target.parents:
@@ -1163,6 +1190,8 @@ class Service:
         folder.mkdir(parents=True, exist_ok=False)
         report = {'files': [], 'errors': [], 'source': str(self.root), 'version': self.cache.name,
                   'name': title, 'locale': locale, 'media': []}
+        if gallery:
+            report['image_source'] = {k: v for k, v in gallery.items() if k not in ('path', 'url')}
         def copy(path):
             source = Path(path).resolve()
             if self.cache not in source.parents:
@@ -1209,7 +1238,7 @@ class Service:
                     report['errors'].extend(plan['errors'])
                     for track in plan['tracks']:
                         try:
-                            companions.extend({'path': s['path'], 'delay': track['delay']}
+                            companions.extend({'path': s['path'], 'delay': track['delay'], 'gain_db': track['gain_db']}
                                 for s in self.audio(assetid=track['id'])['samples'])
                         except Exception as exc:
                             report['errors'].append(f'配套音轨 {track["name"]}: {exc}')
