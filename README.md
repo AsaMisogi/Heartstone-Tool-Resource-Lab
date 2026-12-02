@@ -8,13 +8,13 @@
 
 注：本工具由AI辅助完成！*警告：该机器人随时可能爆炸。*
 
-**Windows 免安装版 v0.16.1**：[国内镜像下载](https://gh-proxy.org/https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases/download/v0.16.1/PengPengWorkbench-v0.16.1-windows-x64.zip) · [GitHub 下载](https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases/download/v0.16.1/PengPengWorkbench-v0.16.1-windows-x64.zip) · [历史版本](https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases)
+**Windows 免安装版 v0.16.2**：[国内镜像下载](https://gh-proxy.org/https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases/download/v0.16.2/PengPengWorkbench-v0.16.2-windows-x64.zip) · [GitHub 下载](https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases/download/v0.16.2/PengPengWorkbench-v0.16.2-windows-x64.zip) · [历史版本](https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases)
 
 备用：[百度网盘](https://pan.baidu.com/s/1yl8F1jzX1jFhAMu3bZ-4Cw?pwd=jnha)（提取码：jnha）。最新版本以 GitHub Release 为准。
 
 ---
 
-[v0.16.1 更新日志](#更新日志) · [快速开始](#快速开始) · [功能与截图](#功能与截图) · [常见问题](#常见问题) · [许可与使用边界](#许可与使用边界)
+[v0.16.2 更新日志](#更新日志) · [快速开始](#快速开始) · [功能与截图](#功能与截图) · [常见问题](#常见问题) · [许可与使用边界](#许可与使用边界)
 
 ![砰砰解析台主界面：卡牌搜索、组合筛选与资源概览](docs/screenshots/overview.png)
 
@@ -202,11 +202,17 @@ uv pip install --python .venv/Scripts/python.exe --cache-dir .cache/uv pytest==9
 
 ## 更新日志
 
+### v0.16.2 · 便携版联网修复（2026-12-02）
+
+- 修复部分便携版在检查更新时提示 `[Errno 2] No such file or directory`：完整包现已带齐 HTTPS 所需的证书策略文件。保留侧栏的「赞赏作者」、国服资源解析修复和双线路增量更新。
+- **0.16.0 / 0.16.1 免重下完整包**：退出旧程序，下载[一次性联网修复包](https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases/download/v0.16.2/PengPengWorkbench-legacy-https-fix.zip)，解压到旧 EXE 旁，使文件位于 `_internal/codex-rejected-cas.pem`。无需运行脚本或安装系统证书。重新打开「资源与设置 → 软件更新」，即可用国内镜像或 GitHub 下载适合当前版本的补丁。
+- **v0.15.0** 能提示新版，但不能安装补丁。请下载[本版完整 ZIP](https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases/download/v0.16.2/PengPengWorkbench-v0.16.2-windows-x64.zip)，退出旧程序，解压至新目录，然后复制旧 `workspace/`。新用户直接使用完整 ZIP 即可。
+
 ### v0.16.1 · 国服资源重连、增量更新与作者赞赏（2026-12-02）
 
 - 侧栏底部新增 **赞赏作者**。点击即可查看微信赞赏码，按 Esc 或点击关闭按钮即可返回。
 - 修复炉石更新后，点击“重新分析游戏文件”弹出 `Cannot read properties of undefined (reading 'settings')` 的问题。国服地区美术包与语言包分开读取，真正缺少清单时会指出文件名。
-- **0.16.0 测试版**可直接在“资源与设置 → 软件更新”下载签名补丁并重启。默认国内镜像优先，也可固定国内镜像或 GitHub 直连。**0.15.0 及更早的便携版**首次升级请下载完整 ZIP；不要手动解压补丁。退出旧版后将原来的 `workspace/` 复制到新目录，即可继续使用原有设置、收藏和导出。
+- 引入软件内签名增量更新：国内镜像优先，也可固定国内镜像或 GitHub 直连。0.16.0 与 0.16.1 的联网依赖已在 0.16.2 补齐，旧安装的升级方法见上方说明。
 - 状态页统计各语言时只枚举一次游戏目录。未完成的旧索引不用于判定新增素材，已移除卡牌不再产生无效收藏。
 
 ### v0.15.0 · 高清画廊与独立音量偏移（2026-09-27）

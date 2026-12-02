@@ -1,4 +1,8 @@
-# 砰砰解析台 0.16.1
+# 砰砰解析台 0.16.2
+
+## 旧便携版提示“找不到文件”时
+
+0.16.2 已补齐 HTTPS 所需的证书策略文件，可直接联网检查更新。若你还在使用 0.16.0 或 0.16.1，且检查时报 `[Errno 2] No such file or directory`，退出程序，从本次正式 Release 下载 `PengPengWorkbench-legacy-https-fix.zip`，解压到旧版 EXE 所在文件夹（让文件落在 `_internal/codex-rejected-cas.pem`）。重新启动后，在软件里下载增量补丁即可。这个小包仅含原运行库配套文件，不需要运行脚本或向 Windows 安装证书。
 
 ## 赞赏作者
 

@@ -34,6 +34,8 @@ if ($LASTEXITCODE) { throw '发行清单生成失败' }
 
 ## 发布验收
 
+在发布前运行 `.venv/Scripts/python.exe -X utf8 tools/verify_frozen_https.py "$stage/砰砰解析台"`。这一步在实际冻结的 EXE 中分别选择两条线路查版本：源码能够联网，并不能证明便携包已带齐 Python 的 HTTPS 依赖。
+
     .venv/Scripts/python.exe -m pytest -q
     node --check pengpeng/web/app.js
     node --check pengpeng/web/interaction.js
@@ -76,7 +78,7 @@ if ($LASTEXITCODE) { throw '发行清单生成失败' }
    .venv/Scripts/python.exe -X utf8 tools/make_update.py "$stage/砰砰解析台" --output "$stage/release"
    ```
 
-   **以后的版本**改为传 `--base`，指向上一次正式分发的完整 ZIP；如果从网络取回，先对照正式 Release 的附件摘要。不要从同标签的源码重新打包当作基线。
+   **以后的版本**传 `--base`，指向实际分发的完整 ZIP；可重复传入多个版本，各自生成补丁，共用一份签名清单。如果从网络取回，先对照正式 Release 的附件摘要。不要从同标签的源码重新打包当作基线。
 
    ```powershell
    .venv/Scripts/python.exe -X utf8 tools/make_update.py "$stage/砰砰解析台" --output "$stage/release" --base "D:/正式发行/PengPengWorkbench-v0.16.0-windows-x64.zip"

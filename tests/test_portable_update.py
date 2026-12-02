@@ -244,3 +244,26 @@ def test_release_generator_refuses_live_directory(release, tmp_path):
     client, _, _, _, _ = release
     with pytest.raises(ValueError, match='workspace'):
         make_update.make(client.root, tmp_path/'bad-out', cert=client.cert)
+
+
+def test_each_baseline_gets_its_own_patch(release, tmp_path):
+    client, _, _, _, _ = release
+    base = tmp_path / 'base.zip'
+    earlier = tmp_path / 'earlier.zip'
+    shared = '_internal/pengpeng/same.bin'
+    with ZipFile(base) as src, ZipFile(earlier, 'w') as out:
+        for name, entry in members(src).items():
+            data = src.read(entry)
+            if name == 'VERSION.txt':
+                data = data.replace(b'1.0.0', b'0.9.0')
+            elif name == shared:
+                data = b'earlier bundled library'
+            out.writestr(PREFIX + name, data)
+    target, output = tmp_path / '新程序', tmp_path / '多基线'
+    m = make_update.make(target, output, base=base, additional_bases=[earlier], cert=client.cert)
+    assert set(m['patches']) == {'1.0.0', '0.9.0'}
+    for v, asset in m['patches'].items():
+        with ZipFile(output / asset['name']) as z:
+            assert (shared in members(z)) == (v == '0.9.0')
+    with pytest.raises(ValueError, match='重复'):
+        make_update.make(target, output, base=base, additional_bases=[base], cert=client.cert)

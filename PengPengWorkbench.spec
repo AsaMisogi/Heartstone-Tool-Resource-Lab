@@ -3,6 +3,7 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dyn
 from pathlib import Path
 import re
 import os
+import ssl
 from fmod_toolkit.importer import get_fmod_path_for_system
 
 # collect_all 会导入 pyfmodex；让它在构建时也找到随包提供的 FMOD。
@@ -13,6 +14,13 @@ windows = Path(os.environ['SystemRoot'])
 os.environ['PATH'] = os.pathsep.join(map(str, (windows / 'System32', windows)))
 
 datas = [('pengpeng/web', 'pengpeng/web'), ('THIRD_PARTY_NOTICES.md', '.'), ('LICENSE', '.')]
+# 有些 Python 发行版在创建 SSLContext 时读取与 ssl.py 同目录的拒绝列表。
+# PyInstaller 会收录 ssl 的字节码，却不会自动推断 PEM 数据依赖。按构建
+# 解释器原样带入 _internal，不把它当成信任根，也不更改标准 Python 的策略。
+ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # 构建环境自身缺少必需资产时立即报错。
+ssl_distrust = Path(ssl.__file__).with_name('codex-rejected-cas.pem')
+if ssl_distrust.is_file():
+    datas.append((str(ssl_distrust), '.'))
 # 助手是随可信旧客户端一起安装的本地脚本，不能从补丁下载后直接执行。
 datas += [('pengpeng/update-switch.ps1', 'pengpeng'), ('pengpeng/update-signature.ps1', 'pengpeng')]
 # 私钥只在发布者的证书库中。贡献者仍可不配置签名身份构建、查看发行信息。

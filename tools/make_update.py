@@ -43,7 +43,7 @@ def _asset(p):
     return {'name': p.name, 'size': p.stat().st_size, 'sha256': file_digest(p)}
 
 
-def make(candidate, output, *, base=None, cert=CERT):
+def make(candidate, output, *, base=None, additional_bases=(), cert=CERT):
     candidate, output, cert = Path(candidate).resolve(), Path(output).resolve(), Path(cert)
     if output.is_relative_to(candidate):
         raise ValueError('附件输出不能写回待发行的目录')
@@ -53,12 +53,17 @@ def make(candidate, output, *, base=None, cert=CERT):
         raise ValueError('候选内嵌公钥与本次发行身份不一致，请重新构建')
     if any(p.name not in MANAGED for p in candidate.iterdir()):
         raise ValueError('候选含 workspace、更新备份或其他非发行内容，请用全新的构建目录')
-    previous, before = inspect_base(base) if base else (None, {})
-    if previous and version_tuple(previous) >= version_tuple(version):
-        raise ValueError('目标版本必须高于补丁基线')
+    # 每个实际分发过的版本有自己的文件清单，不能拿“相似”基线拼一个通用补丁。
+    baselines = {}
+    for archive in ([base] if base else []) + list(additional_bases):
+        previous, before = inspect_base(archive)
+        if version_tuple(previous) >= version_tuple(version):
+            raise ValueError('目标版本必须高于补丁基线')
+        if previous in baselines:
+            raise ValueError(f'重复的基线版本：{previous}')
+        baselines[previous] = before
     names = [asset_name(version), 'update.json']
-    if previous:
-        names.append(asset_name(version, previous))
+    names.extend(asset_name(version, previous) for previous in baselines)
     output.mkdir(parents=True, exist_ok=True)
     if any((output / n).exists() for n in names):
         raise ValueError('输出目录已有同名发布附件，请使用新的空目录')
@@ -87,7 +92,7 @@ def make(candidate, output, *, base=None, cert=CERT):
             raise ValueError('候选与 SHA256SUMS.txt 不一致，请在干净候选重新运行 prepare_release.py')
         manifest = {'product': PRODUCT, 'version': version, 'files': after,
                     'full': _asset(full), 'patches': {}}
-        if previous:
+        for previous, before in baselines.items():
             patch = tmp / asset_name(version, previous)
             with ZipFile(full) as z, ZipFile(patch, 'w', ZIP_DEFLATED) as out:
                 for n, digest in after.items():
@@ -116,10 +121,11 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('candidate', type=Path, help='包含 EXE、_internal、VERSION.txt 的干净候选目录')
     ap.add_argument('--output', type=Path, required=True, help='存放附件的新目录')
-    ap.add_argument('--base', type=Path, help='上一次实际分发的完整 ZIP；首个可更新版本可省略')
+    ap.add_argument('--base', type=Path, action='append', default=[],
+                    help='实际分发的完整 ZIP；可重复指定，为各起始版本生成独立补丁')
     ap.add_argument('--cert', type=Path, default=CERT, help='发行签名的公钥证书')
     args = ap.parse_args()
-    result = make(args.candidate, args.output, base=args.base, cert=args.cert)
+    result = make(args.candidate, args.output, additional_bases=args.base, cert=args.cert)
     print(f"v{result['version']}：完整包 {result['full']['size']:,} 字节")
     for v, a in result['patches'].items():
         print(f"  从 v{v} 增量更新：{a['size']:,} 字节")
