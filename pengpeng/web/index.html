@@ -16,6 +16,7 @@
     <script src="interaction.js" defer></script>
     <script src="detail.js" defer></script>
     <script src="gallery.js" defer></script>
+    <script src="software-update.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -52,9 +53,10 @@
           ><span id="connection">正在连接本地资源</span>
         </div>
         <div id="sidebar-version">等待连接本地资源</div>
-        <a href="https://space.bilibili.com/315312"
-          >朝禊ASOGI <span>↗</span></a
-        >
+        <div class="author-actions">
+          <a href="https://space.bilibili.com/315312" title="在浏览器中打开作者的 B 站主页">朝禊ASOGI <span aria-hidden="true">↗</span></a>
+          <button type="button" id="support-author" aria-haspopup="dialog" aria-controls="support-dialog">赞赏作者</button>
+        </div>
         <!-- 普通 HTTPS 链接由桌面宿主交给系统浏览器，不替换本地工作台。 -->
         <a class="repository-link" href="https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab" title="在浏览器中打开 GitHub 仓库">GitHub 仓库 <span aria-hidden="true">↗</span></a>
         <p>在一张卡牌背后，发现整个世界。</p>
@@ -236,7 +238,52 @@
       <p class="note">暂时不建立也能查看卡牌、按需读取语音。首次定位复杂资源仍可能明显慢于已有索引的情况。随时可以点击右上角「建立完整资源索引」按钮开始或继续。</p>
       <div class="welcome-actions"><button id="index-later" class="subtle" autofocus>暂不建立，先看卡牌</button><button id="index-start" class="primary">开始建立索引</button></div>
     </dialog>
-    <dialog id="update-dialog" aria-labelledby="update-title"><h2 id="update-title">发现新版本</h2><p id="update-description"></p><div class="welcome-actions"><button id="update-close" class="subtle">稍后</button><a id="update-download" class="primary" href="https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases">前往 GitHub 下载 ↗</a></div></dialog>
+    <dialog id="support-dialog" aria-labelledby="support-title" aria-describedby="support-instructions">
+      <header>
+        <h2 id="support-title">赞赏作者</h2>
+        <form method="dialog"><button class="subtle" autofocus>关闭</button></form>
+      </header>
+      <p id="support-instructions">用微信扫一扫，支持朝禊ASOGI。</p>
+      <img src="author-support.png" width="1207" height="1084" loading="lazy" alt="朝禊ASOGI 的微信赞赏码">
+    </dialog>
+    <template id="software-update-setting">
+      <section class="setting software-update" aria-labelledby="software-update-label">
+        <div class="update-setting-head">
+          <div><h2 id="software-update-label">软件更新</h2><p id="update-version"></p></div>
+          <div class="update-setting-actions">
+            <button id="check-updates" class="subtle">检查更新</button>
+            <button id="update-review" class="primary" hidden>查看新版</button>
+          </div>
+        </div>
+        <div class="update-preferences">
+          <div class="update-route">
+            <label for="update-source">更新线路</label>
+            <select id="update-source" aria-label="更新线路">
+              <option value="auto">自动（国内优先）</option>
+              <option value="mirror">仅国内镜像</option>
+              <option value="github">仅 GitHub 直连</option>
+            </select>
+          </div>
+          <label class="update-auto"><input id="auto-check-updates" type="checkbox">启动时检查更新</label>
+        </div>
+        <p id="update-status" role="status" hidden></p>
+      </section>
+    </template>
+    <dialog id="update-dialog" aria-labelledby="update-title" aria-describedby="update-description">
+      <h2 id="update-title">发现新版本</h2><p id="update-description"></p>
+      <dl id="update-package" hidden>
+        <div><dt>更新方式</dt><dd id="update-kind"></dd></div>
+        <div><dt>下载大小</dt><dd id="update-size"></dd></div>
+        <div id="update-route-detail" hidden><dt id="update-route-label">查询线路</dt><dd id="update-route-name"></dd></div>
+      </dl>
+      <progress id="update-progress" aria-label="更新下载进度" hidden></progress>
+      <p id="update-notice" role="status" hidden></p>
+      <div class="update-actions">
+        <a id="update-download" href="https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases">GitHub 发布页 ↗</a>
+        <button id="update-close" class="subtle" autofocus>稍后</button>
+        <button id="update-apply" class="primary" hidden>下载补丁</button>
+      </div>
+    </dialog>
     <div id="activity-status" role="status" hidden></div>
     <div id="toast" role="status" hidden></div>
   </body>

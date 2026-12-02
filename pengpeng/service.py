@@ -69,7 +69,7 @@ class Service:
                          'speech_config': dict(DEFAULT_CONFIG), 'speech_api_key': '',
                          'speech_recognition': True, 'source_defaults_version': 0, 'index_guide_seen': False,
                          'paired_gain_db': -2.0, 'general_gain_db': -2.0, 'mix_voice_export': False, 'view_state': {}, 'ui_scale': 1.0, 'font_scale': 1.0,
-                         'auto_check_updates': True, 'voice_page_size': 24, 'detail_width': 610,
+                         'auto_check_updates': True, 'update_source': 'auto', 'voice_page_size': 24, 'detail_width': 610,
                          'catalog_density_version': 0, 'export_path': str(self.workspace / 'exports')}
         if self.settings_path.exists():
             try:
@@ -123,6 +123,8 @@ class Service:
             raise ValueError('滚动方式必须为轻量平滑或即时滚动')
         if 'auto_check_updates' in values and type(values['auto_check_updates']) is not bool:
             raise ValueError('自动检查更新必须为开关值')
+        if 'update_source' in values and values['update_source'] not in ('auto', 'mirror', 'github'):
+            raise ValueError('请选择国内优先、仅国内镜像或仅 GitHub')
         if 'voice_page_size' in values and (type(values['voice_page_size']) is not int or values['voice_page_size'] not in (12, 24, 48, 96)):
             raise ValueError('语音每页数量必须为 12、24、48 或 96')
         for key, bounds in [('ui_scale', (0.8, 1.4)), ('font_scale', (0.85, 1.5))]:
@@ -150,10 +152,13 @@ class Service:
             if not isinstance(key, str) or len(key) > 4096 or any(c in key for c in '\r\n'):
                 raise ValueError('API 密钥格式无效')
             values['speech_api_key'] = key.strip()
-        self.settings.update({k: v for k, v in values.items() if k in self.settings})
+        # 磁盘写入成功后才更新内存：例如工作区临时只读时，本次检查和下次
+        # 启动仍应使用原来的线路，而不是悄悄使用一个界面显示为保存失败的值。
+        saved = {**self.settings, **{k: v for k, v in values.items() if k in self.settings}}
         temporary = self.settings_path.with_suffix('.tmp')
-        temporary.write_text(json.dumps(self.settings, ensure_ascii=False, indent=2), 'utf-8')
+        temporary.write_text(json.dumps(saved, ensure_ascii=False, indent=2), 'utf-8')
         temporary.replace(self.settings_path)
+        self.settings = saved
         return self.settings
 
     def initialize(self, game_path=None, effect_only=False):
@@ -294,12 +299,13 @@ class Service:
             if values:
                 self.strings[locale] = values
 
+    @staticmethod
+    def _audio_locales(bundle_names):
+        """从实际的音频包取语言；清单本身不能证明音频已下载。"""
+        return {bundle_locale(name) for name in bundle_names if 'audio' in name.lower()}
+
     def audio_installed(self, locale):
-        """语言清单或文本存在不等于音频存在，必须检查实际文件。"""
-        if not self.reader:
-            return False
-        return any(bundle_locale(name) == locale and 'audio' in name.lower()
-                   for name in self.reader.source_paths())
+        return bool(self.reader and locale in self._audio_locales(self.reader.source_paths()))
 
     def card_render(self, cardid, locale='zhcn', variant=0):
         """按需缓存完整卡面。只请求固定图源，不把本地路径或用户数据发往网络。
@@ -363,7 +369,10 @@ class Service:
             return {'ready': False, 'settings': self.settings, 'app_version': __version__}
         db = self.store.db
         counts = {r[0]: r[1] for r in db.execute('SELECT kind,COUNT(*) FROM assets GROUP BY kind')}
-        total = len(self.reader.source_paths())
+        # 单个安装可能有上万个包。一次目录枚举同时用于总数和各语言状态，
+        # 避免按每种语言重扫磁盘；下次查询仍能看到新安装或卸载的语言包。
+        paths = self.reader.source_paths()
+        audio_locales = self._audio_locales(paths)
         return {'ready': True, 'settings': self.settings, 'version': self.cache.name,
                 'app_version': __version__, 'string_warnings': self.string_warnings,
                 'game_version': executable_version(self.root / 'Hearthstone.exe'),
@@ -373,8 +382,8 @@ class Service:
                 'heroes': db.execute('SELECT COUNT(*) FROM cards WHERE hero=1').fetchone()[0],
                 'assets': counts, 'indexed': db.execute("SELECT COUNT(*) FROM bundles WHERE error='' ").fetchone()[0],
                 'failed': db.execute("SELECT COUNT(*) FROM bundles WHERE error<>''").fetchone()[0],
-                'bundles': total, 'filters': catalog_options(self.store), 'locales': [{'code': k, 'name': LOCALE_NAMES[k],
-                    'audioInstalled': self.audio_installed(k)} for k in ('zhcn', 'enus', 'zhtw') + tuple(x for x in LOCALES if x not in ('zhcn', 'enus', 'zhtw'))]}
+                'bundles': len(paths), 'filters': catalog_options(self.store), 'locales': [{'code': k, 'name': LOCALE_NAMES[k],
+                    'audioInstalled': k in audio_locales} for k in ('zhcn', 'enus', 'zhtw') + tuple(x for x in LOCALES if x not in ('zhcn', 'enus', 'zhtw'))]}
 
     def list_cards(self, query='', hero=False, offset=0, limit=48, favorites=False, locale='zhcn', filters=None,
                    sort='default', descending=False, battlegrounds=False):

@@ -39,7 +39,10 @@ class UnityReader:
         progress('读取基础资源清单', 0, len(manifests) + 1)
         env = self.load('asset_manifest.unity3d')
         def read(suffix):
-            return next(v.read_typetree() for k, v in env.container.items() if k.lower().endswith(suffix))
+            for name, asset in env.container.items():
+                if name.lower().endswith(suffix):
+                    return asset.read_typetree()
+            raise ValueError(f'基础清单 asset_manifest.unity3d 缺少 {suffix.lstrip("/")}，请检查客户端资源是否完整')
         catalog = read('/base_assets_catalog.asset')
         self.catalog = {a['guid']: catalog['m_bundleNames'][a['bundleId']] for a in catalog['m_assets']}
         mapping = read('/cards_map.asset')['map']
@@ -50,15 +53,32 @@ class UnityReader:
                              for name, deps in zip(names, data['bundles'])}
         self.locales = {}
         for index, path in enumerate(manifests):
-            progress('读取语言资源清单 · ' + path.stem, index + 1, len(manifests) + 1)
-            locale = path.stem.removeprefix('asset_manifest_').lower()
-            local = self.load(path.name)
-            data = next(v.read_typetree() for k, v in local.container.items() if 'asset_catalog_locale_' in k)
-            self.locales[locale] = {a['baseGuid']: (a['guid'], data['m_bundleNames'][a['bundleId']])
-                                    for a in data['m_assets']}
+            progress('读取附加资源清单 · ' + path.stem, index + 1, len(manifests) + 1)
+            self._read_variant_manifest(path.name)
         store.set_meta('manifest_v1', [self.catalog, self.cards, self.dependencies, self.locales])
         progress('资源清单就绪', len(manifests) + 1, len(manifests) + 1)
         log.info('资源清单：%s 张卡牌，%s 项基础资源，语言包 %s', len(self.cards), len(self.catalog), list(self.locales))
+
+    def _read_variant_manifest(self, bundle):
+        """按包内目录类型解析：cn 是地区，zhcn 才是简体中文。"""
+        for name, asset in self.load(bundle).container.items():
+            match = re.fullmatch(r'asset_catalog_(locale|region)_([a-z0-9_]+)\.asset',
+                                 Path(name).name.lower())
+            if not match:
+                continue
+            kind, code = match.groups()
+            data = asset.read_typetree()
+            bundles = data['m_bundleNames']
+            if kind == 'locale':
+                # 卡牌引用基础 GUID；只有选择这个语言时，才切换到译制资源。
+                self.locales[code] = {a['baseGuid']: (a['guid'], bundles[a['bundleId']])
+                                      for a in data['m_assets']}
+            else:
+                # 安装地区包并不代表打开了相应语言。注册变体自己的 GUID，
+                # 保留原版的基础 GUID；不要把国服美术替换项当成中文语音。
+                self.catalog.update((a['guid'], bundles[a['bundleId']]) for a in data['m_assets'])
+            return
+        raise ValueError(f'无法识别 {bundle} 中的资源清单：未找到语言或地区目录，请检查游戏文件或更新解析台')
 
     def load(self, bundle):
         if bundle in self.cache:

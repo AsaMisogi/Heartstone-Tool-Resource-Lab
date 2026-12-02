@@ -8,21 +8,13 @@
 
 注：本工具由AI辅助完成！*警告：该机器人随时可能爆炸。*
 
-【便携包下载（即开即用！）】
+**Windows 免安装版 v0.16.1**：[国内镜像下载](https://gh-proxy.org/https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases/download/v0.16.1/PengPengWorkbench-v0.16.1-windows-x64.zip) · [GitHub 下载](https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases/download/v0.16.1/PengPengWorkbench-v0.16.1-windows-x64.zip) · [历史版本](https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases)
 
-Github：
-
-https://github.com/AsaMisogi/Heartstone-Tool-Resource-Lab/releases
-
-度盘：
-
-https://pan.baidu.com/s/1yl8F1jzX1jFhAMu3bZ-4Cw?pwd=jnha
-
-提取码: jnha
+备用：[百度网盘](https://pan.baidu.com/s/1yl8F1jzX1jFhAMu3bZ-4Cw?pwd=jnha)（提取码：jnha）。最新版本以 GitHub Release 为准。
 
 ---
 
-[v0.15.0 更新日志](#更新日志) · [快速开始](#快速开始) · [功能与截图](#功能与截图) · [常见问题](#常见问题) · [许可与使用边界](#许可与使用边界)
+[v0.16.1 更新日志](#更新日志) · [快速开始](#快速开始) · [功能与截图](#功能与截图) · [常见问题](#常见问题) · [许可与使用边界](#许可与使用边界)
 
 ![砰砰解析台主界面：卡牌搜索、组合筛选与资源概览](docs/screenshots/overview.png)
 
@@ -170,7 +162,11 @@ cd Heartstone-Tool-Resource-Lab
 
 **我的设置和文件在哪里？** 默认在项目 `workspace/`，包含设置、收藏、索引、模型、缓存、日志和默认导出目录；导出位置可在设置中修改。日志为 `workspace/logs/pengpeng.log`。这些本机数据不上传到仓库。
 
-**如何更新？** 在“资源与设置”中检查 GitHub Release，也可开启启动时自动检查。更新便携版前关闭程序，完整解压新版并保留原有 `workspace/`。客户端更新后，按提示重新分析资源；图鉴可通过“仅看本次更新”查看相邻快照发现的新增内容。
+**如何更新砰砰解析台？** 打开 **资源与设置 → 软件更新 → 检查更新**。从 v0.16.0 便携版起，有适用补丁就只下载变化的程序文件。确认下载大小后点“下载补丁”，准备好再点“重启并更新”；默认国内优先，也可固定国内镜像或 GitHub 直连。没有适用补丁时会单独提示完整包大小，不会自行下载。启动时自动检查只查版本，不会安装。
+
+**我还在用 v0.15.0 或更早的版本呢？** 旧版没有安装补丁的功能。首次升级请退出旧版，把新版完整包解压到**新目录**，再把原有的 `workspace/` 复制到新 EXE 旁；确认设置、收藏和导出都在，再决定是否移除旧目录。源码运行只提示发布页，不会替换开发文件。
+
+**更新的是炉石，不是工具？** 看到“发现炉石客户端更新”时，点“重新分析游戏文件”。卡牌页就绪后，可勾选“仅看本次更新”查看相邻快照间的新增卡牌；完整声音与美术索引可以稍后再建。
 
 **如何调整详情宽度？** 拖动右侧详情面板的左边缘，松手后自动记忆。聚焦边缘后可用左右方向键调整，Shift 加速，Home 或双击恢复默认宽度；缩小窗口不会覆盖原来的宽度偏好。
 
@@ -205,6 +201,13 @@ uv pip install --python .venv/Scripts/python.exe --cache-dir .cache/uv pytest==9
 独立版需分发整个构建目录，并完成无 Python 环境验收以及第三方运行库许可核对，特别是 Qt 与 FMOD；源码许可不自动覆盖这些二进制。
 
 ## 更新日志
+
+### v0.16.1 · 国服资源重连、增量更新与作者赞赏（2026-12-02）
+
+- 侧栏底部新增 **赞赏作者**。点击即可查看微信赞赏码，按 Esc 或点击关闭按钮即可返回。
+- 修复炉石更新后，点击“重新分析游戏文件”弹出 `Cannot read properties of undefined (reading 'settings')` 的问题。国服地区美术包与语言包分开读取，真正缺少清单时会指出文件名。
+- **0.16.0 测试版**可直接在“资源与设置 → 软件更新”下载签名补丁并重启。默认国内镜像优先，也可固定国内镜像或 GitHub 直连。**0.15.0 及更早的便携版**首次升级请下载完整 ZIP；不要手动解压补丁。退出旧版后将原来的 `workspace/` 复制到新目录，即可继续使用原有设置、收藏和导出。
+- 状态页统计各语言时只枚举一次游戏目录。未完成的旧索引不用于判定新增素材，已移除卡牌不再产生无效收藏。
 
 ### v0.15.0 · 高清画廊与独立音量偏移（2026-09-27）
 

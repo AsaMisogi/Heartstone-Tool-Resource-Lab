@@ -1,5 +1,17 @@
 "use strict";
 
+// Python 的异常有时没有说明文字（例如 StopIteration），但桥接协议仍会发来
+// error 字段。判断字段是否存在，而不是判断文字是否非空，否则失败会被当成成功。
+function settleHostRequest(request, message) {
+  if (Object.hasOwn(message, "error")) {
+    const error = new Error(message.error || "后台操作失败，请打开日志查看原因。");
+    error.cancelled = !!message.cancelled;
+    request.reject(error);
+  } else {
+    request.resolve(message.result);
+  }
+}
+
 // getBoundingClientRect 返回呈现后的坐标，而 CSS zoom 内部的固定定位使用
 // 缩放前坐标。统一换算弹层位置；Qt 的原生页面 zoom 不需要这层换算。
 function logicalViewport(rect = null) {

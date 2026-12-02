@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pengpeng-asogi"
-version = "0.15.0"
+version = "0.16.1"
 description = "砰砰解析台 · 炉石本地资源工作台"
 readme = "README.md"
 license = "MIT"
@@ -23,7 +23,8 @@ dev = ["pytest==9.0.2", "pyinstaller==6.19.0"]
 pengpeng = "pengpeng.app:main"
 
 [tool.setuptools.package-data]
-pengpeng = ["web/*"]
+# 从源码安装的入口也可通过发行公钥校验版本信息；安装助手只随便携版分发。
+pengpeng = ["web/*", "update-signer.cer", "update-signature.ps1"]
 
 [tool.setuptools.packages.find]
 include = ["pengpeng*"]

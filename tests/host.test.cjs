@@ -3,6 +3,15 @@ const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {runInNewContext}=require('node:vm');
 const source=readFileSync('pengpeng/web/host.js','utf8');
+test('空异常也拒绝请求；保留后台说明、取消标记和合法的空结果',async()=>{
+  const settle=runInNewContext(source+';settleHostRequest;');
+  const reply=message=>new Promise((resolve,reject)=>settle({resolve,reject},message));
+  await assert.rejects(reply({id:1,error:''}), /后台操作失败.*日志/);
+  await assert.rejects(reply({id:2,error:'已切换卡牌',cancelled:true}),
+    error=>error.message==='已切换卡牌' && error.cancelled===true);
+  assert.equal(await reply({id:3,result:null}),null);
+  assert.deepEqual(await reply({id:4,result:{settings:{}}}),{settings:{}});
+});
 function native(){
   const listeners={},page={addEventListener:(name,fn)=>listeners['window:'+name]=fn};let nativeCalls=0;
   const style={setProperty(name,value){this[name]=value;}};

@@ -27,6 +27,7 @@ from .worker import worker_main, effect_worker_main
 from .transcript_browser import TranscriptBrowser
 from .speech_process import SpeechProcess
 from .native_view import NativeView, initialize_native_view
+from .update_session import UpdateSession, UPDATE_METHODS
 
 # Qt 要求在 QApplication 之前选择原生 WebView 插件。显式兼容模式仅用于
 # 无 WebView2 Runtime 的机器及开发回归；正常 Windows 窗口走系统浏览器链路。
@@ -56,7 +57,9 @@ def own_process_tree():
     kernel.CloseHandle.argtypes = [w.HANDLE]
     job = kernel.CreateJobObjectW(None, None)
     info = Extended()
-    info.Basic.Flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    # 解析子进程仍随窗口退出。只有已确认安装的独立更新助手显式请求脱离
+    # 作业，以便在本进程释放 EXE / Qt DLL 后完成切换；不启用静默脱离。
+    info.Basic.Flags = 0x2000 | 0x0800  # KILL_ON_JOB_CLOSE | BREAKAWAY_OK
     if not job or not kernel.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)) or not kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess()):
         print('WARNING: Windows Job Object 未启用；窗口关闭仍会显式终止解析进程。', flush=True)
         if job:
@@ -97,6 +100,12 @@ class Bridge(QObject):
         super().__init__(window)
         self.window, self.inbox, self.outbox, self.worker = window, inbox, outbox, worker
         self.workspace = workspace
+        from . import __version__
+        from .portable_update import PortableUpdater, portable_root
+        self.updates = UpdateSession(PortableUpdater(portable_root(), __version__), workspace)
+        self.startup_status_id = None
+        self.desktop_ready = False
+        self.pending_exports = set()
         self.speech = SpeechProcess(workspace, lambda message: self.response.emit(json.dumps(message, ensure_ascii=False)))
         self.dead_reported = False
         self.effect_worker = None
@@ -109,6 +118,16 @@ class Bridge(QObject):
     def request(self, encoded):
         try:
             data = json.loads(encoded)
+            if data.get('method') == 'status' and not self.desktop_ready:
+                self.startup_status_id = data['id']
+            if data.get('method') in UPDATE_METHODS:
+                try:
+                    if data['method'] == 'install_update' and self.pending_exports:
+                        raise ValueError('文件仍在导出，请等导出完成后再重启。下载好的更新会保留。')
+                    self.updates.request(data['id'], data['method'], data.get('params', {}))
+                except ValueError as exc:
+                    self.response.emit(json.dumps({'id': data['id'], 'error': str(exc)}, ensure_ascii=False))
+                return
             if data.get('method') in ('speech', 'speech_status'):
                 self.speech.request(data)
                 return
@@ -157,6 +176,12 @@ class Bridge(QObject):
             if not self.worker.is_alive():
                 self.response.emit(json.dumps({'id': data['id'], 'error': '解析进程已停止，请重新启动砰砰解析台'}))
             else:
+                if data['method'] == 'export':
+                    # 下载可以与导出同时进行，安装的进程切换不能截断写到一半的作品。
+                    if self.updates.restarting:
+                        self.response.emit(json.dumps({'id': data['id'], 'error': '正在重启更新，请在新版中导出'}))
+                        return
+                    self.pending_exports.add(data['id'])
                 self.inbox.put(data)
         except (ValueError, KeyError) as exc:
             print(f'无效请求：{exc}', flush=True)
@@ -191,6 +216,9 @@ class Bridge(QObject):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.workspace / 'logs')))
 
     def poll(self):
+        if self.updates.poll(lambda message: self.response.emit(json.dumps(message, ensure_ascii=False))):
+            # 助手已成功启动才允许关闭；走普通关闭流程，先释放解析队列与数据库。
+            QTimer.singleShot(0, self.window.close)
         self.speech.poll()
         if self.effect_worker is not None:
             try:
@@ -209,9 +237,19 @@ class Bridge(QObject):
                 message = self.outbox.get_nowait()
             except queue.Empty:
                 break
+            self.pending_exports.discard(message.get('id'))
             self.response.emit(json.dumps(message, ensure_ascii=False))
+            if (self.startup_status_id is not None and message.get('id') == self.startup_status_id
+                    and 'settings' in (message.get('result') or {})):
+                # 浏览器已能发请求，独立解析进程也确实返回了设置。到这里才向
+                # 更新助手确认新版可启动；无需依赖游戏安装、网络或完整索引。
+                from .portable_update import acknowledge_startup
+                acknowledge_startup()
+                self.desktop_ready = True
+                self.startup_status_id = None
         if not self.worker.is_alive() and not self.dead_reported:
             self.dead_reported = True
+            self.pending_exports.clear()
             self.response.emit(json.dumps({'event': 'worker_dead', 'message': '解析进程意外停止。请查看日志并重新启动。'}))
         if self.window.native_browser:
             self.window.web.exchange(self)
@@ -273,6 +311,7 @@ class Window(QMainWindow):
     def closeEvent(self, event):
         print('正在关闭界面及解析进程…', flush=True)
         self.bridge.timer.stop()
+        self.bridge.updates.close()
         if self.native_browser:
             # 关闭后不再派发已在途的页面请求，避免回调触碰已关闭的解析队列。
             self.web.ready = False

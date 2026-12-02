@@ -111,6 +111,22 @@ def test_incomplete_old_index_does_not_claim_old_assets_are_new(tmp_path):
     s.store.close()
 
 
+def test_invalidated_scan_is_not_a_baseline_and_removed_cards_do_not_migrate(tmp_path):
+    service = snapshots(tmp_path)
+    old = Store(tmp_path/'cache/aaaa/index.sqlite3')
+    card(old, 'REMOVED')
+    old.db.executemany("INSERT INTO favorites VALUES ('card', ?)", [('OLD',), ('REMOVED',)])
+    old.set_meta('last_scan', None)
+    old.close()
+    analyze(service, {'changed': True, 'previous': 'aaaa', 'root': str(tmp_path),
+                      'fingerprint': 'bbbb', 'game_version': '2'})
+    compare_assets(service)
+    assert [r[0] for r in service.store.db.execute("SELECT id FROM favorites WHERE kind='card'")] == ['OLD']
+    assert not service.store.get_meta('asset_comparison_available')
+    assert not service.list_assets(new=True)['items']
+    service.store.close()
+
+
 def test_failed_scan_keeps_comparison_pending(tmp_path):
     s=snapshots(tmp_path)
     s.store.db.execute("INSERT INTO bundles VALUES ('broken','1','读取失败')");s.store.db.commit()

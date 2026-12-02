@@ -51,8 +51,10 @@ def analyze(service, report):
                     service.store.db.executemany("INSERT INTO new_content VALUES ('card',?)", added)
                     # 新快照沿用收藏。资源的路径 ID 可能重排，音频收藏在完整
                     # 扫描后按稳定的名称/语言/类型重新匹配。
-                    service.store.db.executemany("INSERT OR IGNORE INTO favorites VALUES ('card',?)",
-                        [(r[0],) for r in old.execute("SELECT id FROM favorites WHERE kind='card'") if r[0] in ids])
+                    # 旧库用来取收藏清单，新库才决定这张卡是否仍存在。
+                    service.store.db.executemany(
+                        "INSERT OR IGNORE INTO favorites SELECT 'card', id FROM cards WHERE id=?",
+                        old.execute("SELECT id FROM favorites WHERE kind='card'"))
             finally:
                 old.close()
     receipt = service.workspace / 'game-snapshot.json'
@@ -75,7 +77,11 @@ def compare_assets(service):
     comparable = False
     if old:
         try:
-            comparable = bool(old.execute("SELECT 1 FROM meta WHERE key='last_scan'").fetchone()) and not old.execute("SELECT 1 FROM bundles WHERE error<>''").fetchone()
+            # 扫描失败会留下值为 JSON null 的记录。即使坏包后来被卸载，
+            # 这份旧索引也没有完成扫描，不能把当时没看到的素材标成新增。
+            last_scan = old.execute("SELECT value FROM meta WHERE key='last_scan'").fetchone()
+            comparable = bool(last_scan and json.loads(last_scan[0])) and not old.execute(
+                "SELECT 1 FROM bundles WHERE error<>''").fetchone()
             if comparable:
                 known = set(old.execute('SELECT kind,locale,name FROM assets'))
                 added = [(r['id'],) for r in service.store.db.execute('SELECT id,kind,locale,name FROM assets')

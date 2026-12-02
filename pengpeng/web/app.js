@@ -210,6 +210,12 @@ function toast(message) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => ($("#toast").hidden = true), 7000);
 }
+// 使用现有业务桥，更新请求由桌面宿主执行，不占用游戏资源解析队列。
+const softwareUpdater = createSoftwareUpdater(
+  (method, params) => api(method, params),
+  async patch => (state.status.settings = await api("save_settings", patch)),
+  () => state.status?.settings?.update_source || "auto",
+);
 function guarded(fn) {
   return (...args) => {
     // 在事件分发结束前保留按钮引用；只标记当前操作，避免慢任务被连点重复入队。
@@ -239,11 +245,13 @@ function receive(encoded) {
     if (p) {
       pending.delete(data.id);
       updateActivity();
-      data.error ? p.reject(Object.assign(new Error(data.error), {cancelled: !!data.cancelled})) : p.resolve(data.result);
+      settleHostRequest(p, data);
     }
     return;
   }
-  if (data.event === 'export_progress') {
+  if (data.event === 'update_progress') {
+    softwareUpdater.progress(data);
+  } else if (data.event === 'export_progress') {
     const task = [...pending.values()].find(p => p.method === 'export');
     if (task) { task.stage = `${data.message} · ${data.done} / ${data.total}`; updateActivity(); }
   } else if (data.event === 'transcript_progress') {
@@ -295,8 +303,12 @@ function receive(encoded) {
     $("#jobbar").hidden = true;
     toast(data.message);
     $("#connection").textContent = "解析进程已停止";
-    for (const p of pending.values()) p.reject(new Error(data.message));
-    pending.clear();
+    // 更新请求属于宿主；解析进程退出不代表网络下载或校验已经停止。
+    for (const [id, p] of pending) {
+      if (["check_updates", "download_update", "install_update"].includes(p.method)) continue;
+      p.reject(new Error(data.message));
+      pending.delete(id);
+    }
   }
 }
 
@@ -407,6 +419,8 @@ async function checkGameUpdate() {
 window.addEventListener('focus', checkGameUpdate);
 setInterval(checkGameUpdate, 60000);
 $('#game-update-later').onclick = () => $('#game-update-dialog').close();
+// 赞赏码是随包本地图，原生 dialog 负责焦点返回、关闭按钮与 Esc。
+$('#support-author').onclick = () => $('#support-dialog').showModal();
 $('#relation-close').onclick = () => $('#relation-dialog').close();
 // 仅完整点击空白处才关闭，避免从卡牌拖动到外侧释放时误关。
 let relationBlankDown = false;
@@ -1454,9 +1468,6 @@ function renderSettings() {
     state.status.settings = await api("save_settings", {ui_scale: 1, font_scale: 1});
     applyDisplay(state.status.settings); renderSettings();
   });
-  $("#settings-page").insertAdjacentHTML('afterbegin', `<div class="setting"><h3>软件更新</h3><label><input id="auto-check-updates" type="checkbox" ${s.auto_check_updates !== false ? 'checked' : ''}> 启动时自动检查更新</label><p>查询 GitHub 稳定版 Release，有新版本时提示前往下载。</p><button id="check-updates" class="subtle">检查更新</button><p id="update-status" role="status"></p></div>`);
-  $("#auto-check-updates").onchange = guarded(async e => { state.status.settings = await api('save_settings', {auto_check_updates:e.target.checked}); });
-  $("#check-updates").onclick = () => checkUpdates(true);
   $("#settings-page").insertAdjacentHTML("afterbegin", `<div class="setting"><label>滚动方式 <select id="scroll-mode"><option value="smooth">${window.NativeHost ? "浏览器平滑" : "轻量平滑"}</option><option value="instant">即时滚动</option></select></label><p>${window.NativeHost ? "Windows 原生浏览器：滚轮、拖拽和显示同步由浏览器处理，支持高刷新率屏幕。" : "Qt 兼容引擎：未使用 Windows 原生浏览器显示链路。"} 幅度跟随 Windows 鼠标设置；即时滚动直接到位，系统减少动画优先。</p></div>`);
   $('#scroll-mode').value = s.scroll_mode || 'smooth';
   $('#scroll-mode').onchange = guarded(async () => {
@@ -1638,6 +1649,7 @@ function renderSettings() {
       `<p>已索引 ${d.status.indexed} / ${d.status.bundles} 个资源包；失败 ${d.bundle_errors.length} 项。</p>${errorBox(d.bundle_errors.map((e) => e.name + ": " + e.error))}`;
   });
   $("#settings-page").prepend($(".display-settings"));
+  softwareUpdater.mount($(".display-settings"), s, state.status?.app_version);
 }
 function renderLogs() {
   const el = $("#log-output");
@@ -2293,29 +2305,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') document.querySelector('.keyword-popover')?.remove();
 });
 
-// 更新查询在独立网络线程执行；自动失败不弹窗，手动检查明确显示错误。
-let updateChecking = false;
-async function checkUpdates(manual) {
-  if (updateChecking) return;
-  updateChecking = true;
-  const button = $("#check-updates"), status = $("#update-status");
-  if (button) button.disabled = true;
-  if (status) status.textContent = '正在查询 GitHub 稳定版本…';
-  try {
-    const result = await api('check_updates');
-    if (status) status.textContent = result.message;
-    if (result.available) {
-      const dialog = $("#update-dialog");
-      $("#update-description").textContent = `当前 v${result.current}，发现 ${result.latest}。下载并解压新版后即可使用。`;
-      $("#update-download").href = result.url;
-      if (!dialog.open) dialog.showModal();
-    } else if (manual) toast(result.message);
-  } catch (error) {
-    if (status) status.textContent = error.message;
-    if (manual) toast(error.message);
-  } finally { updateChecking = false; if (button) button.disabled = false; }
-}
-$("#update-close").onclick = () => $("#update-dialog").close();
+function checkUpdates(manual) { return softwareUpdater.check(manual); }
 
 // 对不可细分的原生解码/网络等待，显示真实阶段与等待时间，不伪造百分比。
 // 初始化和台词有自己的进度区域；这里覆盖检索、媒体、特效、导出和诊断。

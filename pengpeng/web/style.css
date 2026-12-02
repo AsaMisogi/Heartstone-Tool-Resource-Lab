@@ -1226,6 +1226,18 @@ summary { cursor:pointer; color:#cad7e6; padding:4px 0; }
   border-radius: 8px;
   background: #191c23;
 }
+.author-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:3px 7px; margin-top:16px; }
+.side-bottom .author-actions a { margin:0; }
+.author-actions a span { margin-left:4px; }
+#support-author { padding:5px 8px; border-color:var(--line); color:var(--accent); font-size:.86rem; }
+#support-author:hover { border-color:var(--accent); }
+#support-dialog { width:min(352px,calc(var(--viewport-width, 100vw) - 24px)); padding:20px; }
+#support-dialog header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+#support-title { margin:0; }
+#support-instructions { color:var(--muted); margin:8px 0 16px; line-height:1.5; }
+/* 原图不是正方形；等比缩放并保留完整白边，不用固定裁切框。 */
+#support-dialog img { display:block; width:auto; height:auto; max-width:100%; max-height:max(96px,calc(var(--viewport-height, 100vh) - 11rem)); margin:auto; }
+@media(max-height:760px) { .author-actions { margin-top:5px; } }
 .about-links { display:flex; flex-wrap:wrap; gap:12px; margin:16px 0; }
 .about-links a { display:inline-flex; align-items:center; border:1px solid var(--line); border-radius:8px; }
 .repository-link:hover, .about-links a:hover { border-color:var(--accent); color:var(--accent); }
@@ -1349,7 +1361,31 @@ button { transition:background-color .16s ease,border-color .16s ease,color .16s
 .voice-row { contain:style; }
 .card-tile { contain:layout style; }
 #speech-inline-status { min-height:1.5em; font-size:.78rem; color:#9faebd; }
-#update-download { display:inline-block; padding:10px 16px; border-radius:8px; }
+/* 更新设置与“显示与阅读”共用面板；版本与检查操作放在同一行。 */
+.update-setting-head, .update-setting-actions, .update-preferences, .update-route, .update-actions {
+  display:flex; align-items:center; flex-wrap:wrap; gap:12px;
+}
+.update-setting-head { justify-content:space-between; }
+.update-setting-head h2, #update-dialog h2 { margin:0; }
+.update-setting-head p { margin:5px 0 0; color:var(--muted); font-variant-numeric:tabular-nums; }
+.update-preferences { margin-top:18px; gap:12px 24px; }
+.software-update .update-route label, .software-update .update-auto {
+  margin:0; color:var(--text); font-size:.93rem; letter-spacing:0;
+}
+.software-update .update-auto { display:inline-flex; align-items:center; gap:8px; cursor:pointer; }
+.software-update input[type="checkbox"] { flex:none; width:1rem; height:1rem; margin:0; accent-color:var(--accent); }
+#update-status, #update-notice { margin:14px 0 0; line-height:1.6; overflow-wrap:anywhere; }
+#update-dialog { width:min(480px,calc(var(--viewport-width, 100vw) - 36px)); }
+#update-description { color:var(--muted); line-height:1.75; margin:9px 0 0; }
+#update-package { display:flex; flex-wrap:wrap; gap:12px 32px; margin:20px 0 0; padding:15px 0; border-block:1px solid var(--line); }
+#update-package dt { color:var(--muted); font-size:.86rem; }
+#update-package dd { margin:5px 0 0; font-weight:600; font-variant-numeric:tabular-nums; }
+#update-progress { display:block; width:100%; height:7px; margin-top:20px; accent-color:var(--accent); }
+.update-error { color:#f2baab; }
+.update-actions { gap:8px; justify-content:flex-end; margin-top:22px; }
+.update-actions a { color:var(--muted); margin-right:auto; text-decoration:underline; text-underline-offset:.2em; }
+.update-actions a:hover { color:var(--text); }
+.update-actions a.primary { color:var(--bg); padding:10px 16px; border-radius:8px; text-decoration:none; }
 #activity-status { position:fixed; left:18px; bottom:96px; width:164px; z-index:45; padding:10px; border:1px solid var(--line); background:#172634; border-radius:8px; color:#bfd0df; font-size:.75rem; pointer-events:none; }
 .open-export-inline { width:auto; min-height:0; padding:5px 9px; font-size:.78rem; }
 #welcome .path-row { display:flex; align-items:center; gap:8px; }

@@ -13,6 +13,16 @@ windows = Path(os.environ['SystemRoot'])
 os.environ['PATH'] = os.pathsep.join(map(str, (windows / 'System32', windows)))
 
 datas = [('pengpeng/web', 'pengpeng/web'), ('THIRD_PARTY_NOTICES.md', '.'), ('LICENSE', '.')]
+# 助手是随可信旧客户端一起安装的本地脚本，不能从补丁下载后直接执行。
+datas += [('pengpeng/update-switch.ps1', 'pengpeng'), ('pengpeng/update-signature.ps1', 'pengpeng')]
+# 私钥只在发布者的证书库中。贡献者仍可不配置签名身份构建、查看发行信息。
+cert = Path(os.environ.get('PENGPENG_BUILD_UPDATE_CERT', 'pengpeng/update-signer.cer'))
+if cert.is_file():
+    if cert.name != 'update-signer.cer':
+        raise RuntimeError('构建公钥必须命名为 update-signer.cer')
+    datas.append((str(cert), 'pengpeng'))
+elif 'PENGPENG_BUILD_UPDATE_CERT' in os.environ:
+    raise RuntimeError('指定的发行公钥不存在：' + str(cert))
 # 模型是发行必需资源，缺失时构建失败，不能生成首次运行失效的安装包。
 for name in ('vosk-model-small-cn-0.22', 'vosk-model-small-en-us-0.15'):
     folder = Path('pengpeng/models') / name
